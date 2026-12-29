@@ -17,17 +17,26 @@ export class Route {
   legs: Leg[] = []
   credits = 0
 
-  constructor(readonly ground: Ground) { this.measure() }
+  budget: number
+
+  constructor(readonly ground: Ground) { this.budget = ground.budget; this.measure() }
 
   get all(): readonly Cell[] { return this.towers }
   get joined(): boolean { return this.legs.every((l) => l.clear) }
-  get left(): number { return this.ground.budget - this.credits }
+  get left(): number { return this.budget - this.credits }
   get ready(): boolean { return this.joined && this.left >= 0 }
   get metres(): number { return this.legs.reduce((sum, l) => sum + l.metres, 0) }
   get time(): number { return micros(this.metres) }
   get undoable(): boolean { return this.past.length > 0 }
   /** The last tower reached by the signal from the start, or the start. */
   get tip(): Cell { return this.legs.find((l) => !l.clear)?.a ?? this.ground.end }
+
+  /** What is left once the chain is paid as far as the tip. */
+  get leftAtTip(): number {
+    let left = this.budget
+    for (const l of this.legs) { if (!l.clear) break; if (!same(l.b, this.ground.end)) left -= this.ground.cost(l.b) }
+    return left
+  }
 
   allowed(c: Cell): boolean {
     return c.col > this.ground.start.col && c.col < this.ground.end.col && !this.towers.some((t) => same(t, c))

@@ -38,5 +38,7 @@ struct Search {
 // blocks of `block` cells, whose detour stays under `detour` (1.08: 8 %).
 // Hops only go forwards, as the player's do.
 [[nodiscard]] Search search(const Terrain& t, const Rules& rules, std::int32_t block, double detour);
+// The same from a tower already planted, with the credits left.
+[[nodiscard]] Search search_from(const Terrain& t, Cell from, const Rules& rules, std::int32_t block, double detour);
 
 }  // namespace fibre

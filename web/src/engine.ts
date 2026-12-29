@@ -17,6 +17,7 @@ interface Raw {
   _hop(c0: number, r0: number, c1: number, r1: number): number
   _view(col: number, row: number, block: number): number
   _best(): number
+  _hint(col: number, row: number, credits: number): number
   _check(number: number): number
 }
 
@@ -28,7 +29,9 @@ export const same = (a: Cell, b: Cell): boolean => a.col === b.col && a.row === 
 export class Land {
   readonly cols: number; readonly rows: number; readonly cell: number
   readonly start: Cell; readonly end: Cell
-  readonly longest: number; readonly budget: number
+  readonly longest: number
+  readonly budget: number // against the program, which has the same
+  readonly purse: number // against the fibre
   readonly light: number; readonly fibre: number // microseconds
   readonly heights: Int16Array
   /** Width of a block of view(), in cells. */
@@ -36,11 +39,11 @@ export class Land {
   private found: Found | null = null
 
   private constructor(private readonly raw: Raw, at: number) {
-    const v = raw.HEAPF64.subarray(at / 8, at / 8 + 11)
+    const v = raw.HEAPF64.subarray(at / 8, at / 8 + 12)
     const n = (i: number) => v[i] ?? 0
     this.cols = n(0); this.rows = n(1); this.cell = n(2)
     this.start = { col: n(3), row: n(4) }; this.end = { col: n(5), row: n(6) }
-    this.longest = n(7); this.budget = n(8); this.light = n(9); this.fibre = n(10)
+    this.longest = n(7); this.budget = n(8); this.light = n(9); this.fibre = n(10); this.purse = n(11)
     // A copy: the engine's memory moves when it grows.
     const h = raw._heights() / 2
     this.heights = raw.HEAP16.slice(h, h + this.cols * this.rows)
@@ -91,6 +94,12 @@ export class Land {
       offers.push({ credits, metres, towers: Array.from({ length: towers }, () => ({ col: next(), row: next() })) })
     }
     return (this.found = { sites, asked, links, offers, ms })
+  }
+  /** The next tower of a good route from there. 'end': the end is in view. Null: no route with these credits. */
+  hint(from: Cell, credits: number): Cell | 'end' | null {
+    const p = this.raw._hint(from.col, from.row, credits) / 8
+    const [col = -2, row = -2] = this.raw.HEAPF64.subarray(p, p + 2)
+    return col === -2 ? null : col === -1 ? 'end' : { col, row }
   }
   check(number: number): string {
     const p = this.raw._check(number) / 8

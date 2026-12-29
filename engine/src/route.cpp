@@ -45,9 +45,9 @@ namespace {
 
 // In each block, the highest cell under each of three ceilings: peaks are
 // fast but dear, so lower places must be on the list too.
-std::vector<Cell> sites(const Terrain& t, std::int32_t block, double detour) {
+std::vector<Cell> sites(const Terrain& t, Cell start, std::int32_t block, double detour) {
   constexpr std::array<std::int32_t, 3> kCeilings{1500, 2500, 9000};
-  const double most = distance(t, t.start(), t.end()) * detour;
+  const double most = distance(t, start, t.end()) * detour;
   std::vector<Cell> found;
   for (std::int32_t r0 = 0; r0 < t.rows(); r0 += block)
     for (std::int32_t c0 = 0; c0 < t.cols(); c0 += block) {
@@ -58,9 +58,9 @@ std::vector<Cell> sites(const Terrain& t, std::int32_t block, double detour) {
         for (std::int32_t r = r0; r < std::min(t.rows(), r0 + block); ++r)
           for (std::int32_t c = c0; c < std::min(t.cols(), c0 + block); ++c)
             if (const std::int32_t h = t.height({c, r}); h > high && h < ceiling) { high = h; best = {c, r}; }
-        if (best.col <= t.start().col || best.col >= t.end().col || best == last) continue;
+        if (best.col <= start.col || best.col >= t.end().col || best == last) continue;
         last = best;
-        if (distance(t, t.start(), best) + distance(t, best, t.end()) <= most) found.push_back(best);
+        if (distance(t, start, best) + distance(t, best, t.end()) <= most) found.push_back(best);
       }
     }
   std::sort(found.begin(), found.end(), [](Cell a, Cell b) { return a.col != b.col ? a.col < b.col : a.row < b.row; });
@@ -70,10 +70,15 @@ std::vector<Cell> sites(const Terrain& t, std::int32_t block, double detour) {
 }  // namespace
 
 Search search(const Terrain& t, const Rules& rules, std::int32_t block, double detour) {
+  return search_from(t, t.start(), rules, block, detour);
+}
+
+Search search_from(const Terrain& t, Cell start, const Rules& rules, std::int32_t block, double detour) {
   Search s;
-  std::vector<Cell> at = sites(t, block, detour);
+  if (rules.budget < 0 || start.col >= t.end().col) return s;
+  std::vector<Cell> at = sites(t, start, block, detour);
   s.sites = static_cast<std::int32_t>(at.size());
-  at.insert(at.begin(), t.start());
+  at.insert(at.begin(), start);
   at.push_back(t.end());
   const std::size_t n = at.size();
   const auto levels = static_cast<std::size_t>(rules.budget) + 1;

@@ -1,5 +1,5 @@
 // What every drawing of the page shares.
-const NAMES = ['paper', 'lane', 'ink', 'soft', 'rule', 'ridge', 'accent', 'bad', 'font'] as const
+const NAMES = ['paper', 'lane', 'ink', 'soft', 'rule', 'ridge', 'peak', 'accent', 'bad', 'font'] as const
 export type Palette = Record<(typeof NAMES)[number], string>
 
 const read = (): Palette => {

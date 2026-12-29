@@ -156,6 +156,20 @@ TEST(Search, FindsNothingWorseThanTryingEverything) {
   EXPECT_EQ(k, s.offers.size());
 }
 
+TEST(Search, GoesOnFromATowerAlreadyPlanted) {
+  const auto t = land(700, 200, hills);
+  const Offer whole = search(t, kAlps.rules, 14, 1.2).offers.back();
+  ASSERT_GT(whole.towers.size(), 1U);
+  const Cell first = whole.towers.front();
+  const std::int32_t left = whole.credits - price(t.height(first));
+  const Search rest = search_from(t, first, {kAlps.rules.longest, left}, 14, 1.5);
+  ASSERT_FALSE(rest.offers.empty());
+  EXPECT_LE(rest.offers.back().metres + distance(t, t.start(), first), whole.metres + 1e-6);
+  EXPECT_LE(rest.offers.back().credits, left);
+  EXPECT_TRUE(search_from(t, first, {kAlps.rules.longest, 9}, 14, 1.5).offers.empty());
+  EXPECT_TRUE(search_from(t, first, {kAlps.rules.longest, -5}, 14, 1.5).offers.empty());
+}
+
 TEST(Search, EveryOfferCanBePlayed) {
   const auto t = land(700, 200, hills);
   const Search s = search(t, kAlps.rules, 14, 1.2);

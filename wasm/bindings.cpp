@@ -22,7 +22,7 @@ extern "C" {
 
 EMSCRIPTEN_KEEPALIVE std::uint8_t* room(int bytes) { return new std::uint8_t[static_cast<std::size_t>(bytes)]; }
 
-// Reads the unzipped file and frees it. cols, rows, cell, start, end, longest hop, budget, light and fibre in µs.
+// Reads the unzipped file and frees it. cols, rows, cell, start, end, longest hop, budget, light and fibre in µs, first budget.
 EMSCRIPTEN_KEEPALIVE const double* open(std::uint8_t* file, int bytes, int full) {
   auto t = Terrain::read({file, static_cast<std::size_t>(bytes)});
   delete[] file;
@@ -33,7 +33,7 @@ EMSCRIPTEN_KEEPALIVE const double* open(std::uint8_t* file, int bytes, int full)
   const Cell b = terrain->end();
   const double light = light_us(distance(*terrain, a, b));
   out = {num(terrain->cols()), num(terrain->rows()), terrain->cell(), num(a.col), num(a.row), num(b.col), num(b.row),
-         level.rules.longest, num(level.rules.budget), light, light * kGlass};
+         level.rules.longest, num(level.rules.budget), light, light * kGlass, num(level.purse)};
   return out.data();
 }
 EMSCRIPTEN_KEEPALIVE const std::int16_t* heights() { return terrain->metres().data(); }
@@ -60,6 +60,17 @@ EMSCRIPTEN_KEEPALIVE const double* best() {
     out.insert(out.end(), {num(o.credits), o.metres, num(static_cast<std::int64_t>(o.towers.size()))});
     for (const Cell c : o.towers) out.insert(out.end(), {num(c.col), num(c.row)});
   }
+  return out.data();
+}
+// The next tower of the cheapest route from there: enough against the fibre, slower than the program.
+// Answers col, row. Both -1 for the end itself, -2 if there is no route.
+EMSCRIPTEN_KEEPALIVE const double* hint(int col, int row, int credits) {
+  const Rules rest{level.rules.longest, credits};
+  Search s = search_from(*terrain, {col, row}, rest, level.block, 1.25);
+  if (s.offers.empty()) s = search_from(*terrain, {col, row}, rest, level.block / 2, 1.25); // a closer look, 16 times longer
+  if (s.offers.empty()) out = {-2, -2};
+  else if (s.offers.front().towers.empty()) out = {-1, -1};
+  else out = {num(s.offers.front().towers.front().col), num(s.offers.front().towers.front().row)};
   return out.data();
 }
 // Two halves of the fingerprint of a drawn route.
