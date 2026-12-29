@@ -8,7 +8,7 @@ const HIGHEST = 4800
 
 /** Where the ground goes on the screen. On a tall screen the route runs downwards. */
 interface View { s: number; ox: number; oy: number; cam: number; px: number; ps: number }
-export interface Labels { start: string; end: string; places: readonly (readonly [string, number, number])[]; price(credits: number, metres: number): string }
+export interface Labels { start: string; end: string; places: readonly (readonly [string, number, number])[]; price(credits: number, metres: number): string; away(metres: number): string; side: string }
 export interface Race { mine: number; light: number; fibre: number } // how far each signal is, 0 to 1
 type Point = [number, number]
 
@@ -24,7 +24,8 @@ export class MapView {
   onPlant: (c: Cell) => void = () => {}
   onMove: (from: Cell, to: Cell) => void = () => {}
   onSelect: (c: Cell | null) => void = () => {}
-  labels: Labels = { start: '', end: '', places: [], price: () => '' }
+  onRefuse: () => void = () => {}
+  labels: Labels = { start: '', end: '', places: [], price: () => '', away: () => '', side: '' }
 
   private live = false
   private tall = false
@@ -36,7 +37,7 @@ export class MapView {
   private wholeGoal = 0
   private cam = 0
   private camGoal = 0
-  private held: { from: Cell | null; x: number; y: number; moved: boolean; cam: number; touch: boolean } | null = null
+  private held: { id: number; from: Cell | null; x: number; y: number; moved: boolean; cam: number; touch: boolean; grab: Point } | null = null
   private finger: Point | null = null
   private lit: { cell: Cell; end: boolean }[] = [] // where the next tower may go
   private dots: { x: number; y: number; cell: Cell; end: boolean }[] = [] // the same, on the screen
@@ -57,14 +58,15 @@ export class MapView {
     canvas.addEventListener('pointercancel', () => { this.held = null; this.finger = null; this.ghost = null; this.ask() })
     canvas.addEventListener('pointerleave', () => { if (!this.held) { this.ghost = null; this.ask() } })
     canvas.addEventListener('wheel', (e) => {
-      if (!this.live || !this.wide) return
+      if (!this.live || !this.pans) return
       e.preventDefault()
       this.camGoal = this.cam = this.capped(this.cam + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) / this.view.s)
       this.ask()
     }, { passive: false })
   }
 
-  /** Too long to be played in one view. */
+  /** Too long for one view: one plays close up, and the map slides. On a phone the Alps are too. */
+  get pans(): boolean { return this.wide || (this.tall && this.lay(false).s > this.lay(true).s * 1.05) }
   private get wide(): boolean { return this.land.cols > 5 * this.land.rows }
 
   get element(): HTMLCanvasElement { return this.canvas }
@@ -83,18 +85,18 @@ export class MapView {
   // ---- Places -------------------------------------------------------------
 
   private get long(): number { return this.tall ? this.h : this.w }
-  private capped(cam: number): number { return clamp(cam, 0, Math.max(0, this.land.cols - this.long / this.close().s)) }
+  private capped(cam: number): number { return clamp(cam, 0, Math.max(0, this.land.cols - (this.long - 44) / this.close().s)) }
 
   private lay(fit: boolean): View {
     const { cols, rows } = this.land
     const [w, h] = [this.w, this.h]
     if (this.tall) {
       const [head, foot] = [30, 18]
-      const s = Math.min((w * 0.64) / rows, fit ? (h - head - foot) / cols : Infinity)
-      const cut = Math.min(w * 0.33, 170)
+      const s = Math.min((w * (fit ? 0.64 : 0.74)) / rows, fit ? (h - head - foot) / cols : Infinity)
+      const cut = Math.min(w * (fit ? 0.33 : 0.22), 170)
       const left = Math.max(0, (w - rows * s - cut - 14) / 2)
       const px = left + rows * s + 14
-      return { s, ox: left, oy: fit ? head + (h - head - foot - cols * s) / 2 : 0, cam: 0, px, ps: (Math.min(w - 8, px + cut) - px) / HIGHEST }
+      return { s, ox: left, oy: fit ? head + (h - head - foot - cols * s) / 2 : 22, cam: 0, px, ps: (Math.min(w - 8, px + cut) - px) / HIGHEST }
     }
     const cut = clamp(h * 0.24, 50, 170)
     const head = clamp(h * 0.07, 16, 40)
@@ -102,9 +104,9 @@ export class MapView {
     const s = Math.min(room / rows, fit ? (w - 24) / cols : Infinity)
     return { s, ox: fit ? (w - cols * s) / 2 : 0, oy: head + (room - rows * s) / 2, cam: 0, px: h - 8, ps: cut / HIGHEST }
   }
-  private close(): View { return this.lay(!this.wide) }
+  private close(): View { return this.lay(!this.pans) }
   private place(): void {
-    if (!this.wide) { this.view = this.lay(true); return }
+    if (!this.pans) { this.view = this.lay(true); return }
     const [near, all, k] = [this.lay(false), this.lay(true), smooth(this.whole)]
     const mix = (a: number, b: number) => a + (b - a) * k
     this.view = { s: mix(near.s, all.s), ox: mix(near.ox, all.ox), oy: mix(near.oy, all.oy), cam: mix(this.cam, 0), px: mix(near.px, all.px), ps: mix(near.ps, all.ps) }
@@ -152,10 +154,10 @@ export class MapView {
   /** Where a tower goes for a finger there: a lit place close by if there is one. */
   private aim(x: number, y: number, touch: boolean): Cell | null {
     // The dots are aimed at where they are drawn: a blue dot under the finger is the tower one gets.
-    const reach = touch ? 15 : 8
-    if (this.hint && this.route.allowed(this.hint)) { const [a, b] = this.top(this.hint); if (Math.hypot(a - x, b - y) < reach * 1.6) return this.hint }
+    const reach = touch ? 16 : 8
+    if (this.hint && this.route.allowed(this.hint)) { const [a, b] = this.top(this.hint); if (Math.hypot(a - x, b - y) < reach * 1.8) return this.hint }
     let [best, near]: [Cell | null, number] = [null, reach]
-    for (const d of this.dots) { const far = Math.hypot(d.x - x, d.y - y); if (far < near) { best = d.cell; near = far } }
+    for (const d of this.dots) { const far = Math.hypot(d.x - x, d.y - y) * (d.end ? 0.6 : 1); if (far < near) { best = d.cell; near = far } }
     if (best) return best
     const { land } = this
     const hit = this.under(x, y)
@@ -173,32 +175,54 @@ export class MapView {
 
   private spot(e: PointerEvent): Point { const r = this.canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] }
   private down(e: PointerEvent): void {
-    if (!this.live || e.button !== 0 || this.held) return
+    // A second finger is a pinch or a slip: it cancels the first, and nothing is planted.
+    if (this.held) { this.held = null; this.finger = null; this.ghost = null; this.ask(); return }
+    if (!this.live || e.button !== 0 || !e.isPrimary) return
     const [x, y] = this.spot(e)
     const touch = e.pointerType !== 'mouse'
     this.canvas.setPointerCapture(e.pointerId)
-    this.held = { from: this.towerAt(x, y, touch), x, y, moved: false, cam: this.cam, touch }
+    this.held = { id: e.pointerId, from: this.towerAt(x, y, touch), x, y, moved: false, cam: this.cam, touch, grab: [x, y] }
+    // A place that joins both cities, right beside a tower, wins over the tower.
+    if (this.held.from) { const [a, b] = this.top(this.held.from); const d = Math.hypot(a - x, b - y); if (this.dots.some((o) => o.end && Math.hypot(o.x - x, o.y - y) < d * 0.8)) this.held.from = null; else this.held.grab = [a, b + 7] }
     if (this.held.from) { this.selected = this.held.from; this.ghost = null; this.onSelect(this.selected) }
-    else { this.finger = touch && !this.wide ? [x, y] : null; this.ghost = this.aim(x, y, touch) }
+    else { this.finger = touch && !this.pans ? [x, y] : null; this.ghost = this.aim(x, y, touch) }
     this.ask()
   }
   private moved(e: PointerEvent): void {
     if (!this.live) return
     const [x, y] = this.spot(e)
     const h = this.held
+    if (h && h.id !== e.pointerId) return
     if (!h) { if (e.pointerType === 'mouse') { const over = this.towerAt(x, y, false); this.canvas.style.cursor = over ? 'grab' : 'crosshair'; this.ghost = over ? null : this.aim(x, y, false); this.ask() } return }
-    if (!h.moved && Math.hypot(x - h.x, y - h.y) < (h.touch ? 8 : 4)) return
+    if (!h.moved && Math.hypot(x - h.x, y - h.y) < (h.from ? 3 : h.touch ? 8 : 4)) return
     h.moved = true
-    if (!h.from && this.wide) {
+    if (!h.from && this.pans) {
       this.ghost = null
       this.camGoal = this.cam = this.capped(h.cam - (this.tall ? y - h.y : x - h.x) / this.view.s)
     } else {
       if (h.touch) this.finger = [x, y]
-      this.ghost = this.aim(x, y, h.touch)
+      this.ghost = this.pull(x, y)
     }
     this.ask()
   }
+  /** A tower follows the finger from where it was taken, not from under it. */
+  private pull(x: number, y: number): Cell | null {
+    const h = this.held
+    if (!h?.from) return this.aim(x, y, h?.touch ?? false)
+    return this.aim(h.grab[0] + x - h.x, h.grab[1] + y - h.y, false)
+  }
+  /** Holding a tower at the edge slides the map. */
+  private edge(): void {
+    const [x, y] = this.finger as Point
+    const at = this.tall ? y : x
+    const push = at > this.long - 36 ? 3 : at < 36 ? -3 : 0
+    if (!push) return
+    this.camGoal = this.cam = this.capped(this.cam + push / this.view.s)
+    this.ghost = this.pull(x, y)
+    this.ask()
+  }
   private up(e: PointerEvent): void {
+    if (this.held?.id !== e.pointerId) return
     const [h, ghost] = [this.held, this.ghost]
     this.held = null
     this.finger = null
@@ -206,6 +230,7 @@ export class MapView {
     if (!h || !this.live) return
     if (h.from) { if (h.moved && ghost) this.onMove(h.from, ghost) }
     else if (ghost) this.onPlant(ghost)
+    else if (!h.moved) this.onRefuse()
     if (e.pointerType === 'mouse') this.canvas.style.cursor = 'crosshair'
     this.ask()
   }
@@ -217,7 +242,7 @@ export class MapView {
     const to = { col: clamp(col, land.start.col + 1, land.end.col - 1), row: clamp(row, 0, land.rows - 1) }
     this.ghost = this.peak(Math.floor(to.col / land.block), Math.floor(to.row / land.block))
     if (same(this.ghost, from)) this.ghost = to
-    if (this.wide) this.camGoal = this.capped(clamp(this.cam, to.col - (this.long / this.view.s) * 0.8, to.col - (this.long / this.view.s) * 0.2))
+    if (this.pans) this.camGoal = this.capped(clamp(this.cam, to.col - (this.long / this.view.s) * 0.8, to.col - (this.long / this.view.s) * 0.2))
     this.ask()
   }
 
@@ -298,11 +323,13 @@ export class MapView {
     const size = Math.max(1.6, land.block * v.s)
     const [plain, both] = [new Path2D(), new Path2D()]
     for (const { x, y, end } of this.dots) {
-      const half = size * (end ? 0.62 : 0.42)
-      ;(end ? both : plain).rect(x - half, y - half, half * 2, half * 2)
+      if (end) { const r = Math.max(3.6, size * 0.6); both.moveTo(x + r, y); both.arc(x, y, r, 0, 7) } else plain.rect(x - size * 0.42, y - size * 0.42, size * 0.84, size * 0.84)
     }
     g.fillStyle = c.accent
     g.fill(plain)
+    g.strokeStyle = c.paper
+    g.lineWidth = 2
+    g.stroke(both)
     g.fillStyle = c.ink
     g.fill(both)
   }
@@ -359,11 +386,10 @@ export class MapView {
     g.fillText(words, left, y)
   }
 
-  private scene(g: CanvasRenderingContext2D, names: boolean): void {
-    const { land, route, c, race } = this
-    const tried = this.ghost && !race ? route.tried(this.ghost, this.held?.from ?? null) : null
-    const [a, z] = [this.top(land.start), this.top(land.end)]
-    if (names) for (const [name, col, row] of this.labels.places) {
+  /** Under the dots, so that none is hidden by a name. */
+  private names(g: CanvasRenderingContext2D): void {
+    const { land, c } = this
+    for (const [name, col, row] of this.labels.places) {
       const [x, y] = this.at(col, row, land.height({ col, row }))
       g.font = `500 ${this.tall ? 11 : 13}px ${c.font}`
       const right = this.tall ? this.view.px - 4 : this.w - 4
@@ -371,6 +397,12 @@ export class MapView {
       g.beginPath(); g.arc(x, y, 2, 0, 7); g.fillStyle = c.soft; g.fill()
       this.text(g, name, x + 6, y, this.tall ? 11 : 13, 500, c.soft)
     }
+  }
+
+  private scene(g: CanvasRenderingContext2D, names: boolean): void {
+    const { land, route, c, race } = this
+    const tried = this.ghost && !race ? route.tried(this.ghost, this.held?.from ?? null) : null
+    const [a, z] = [this.top(land.start), this.top(land.end)]
     this.stroke(g, [a, z], c.ink, 1, [2, 7])
     if (this.program) {
       const way = [a, ...this.program.towers.map((t) => this.top(t)), z]
@@ -398,9 +430,15 @@ export class MapView {
     this.mast(g, land.start, 'end')
     this.mast(g, land.end, 'end')
     if (names) {
-      this.text(g, this.labels.start, a[0], a[1] - 17, 15, 700, c.ink, this.tall ? 'center' : 'left')
-      this.text(g, this.labels.end, z[0], z[1] - 17, 15, 700, c.ink, this.tall ? 'center' : 'right')
-      if (this.ghost && !race) { const [x, y] = this.top(this.ghost); if (!this.finger) this.text(g, this.labels.price(land.cost(this.ghost), land.height(this.ghost)), x, y - 19, 14, 600, c.ink, 'center') }
+      const [first, last] = this.tall ? [a[1], z[1]] : [a[0], z[0]]
+      if (first > 0) this.text(g, this.labels.start, a[0], Math.max(11, a[1] - 17), 15, 700, c.ink, this.tall ? 'center' : 'left')
+      if (last < this.long) this.text(g, this.labels.end, z[0], z[1] - 17, 15, 700, c.ink, this.tall ? 'center' : 'right')
+      else { // not on the screen yet: which way, and how far
+        const far = this.labels.away(Math.hypot(land.end.col - route.tip.col, land.end.row - route.tip.row) * land.cell)
+        this.text(g, `${this.labels.end} ${this.tall ? '↓' : '→'} ${far}`, z[0], this.tall ? this.h - 13 : z[1] - 17, 15, 700, c.ink, this.tall ? 'center' : 'right')
+      }
+      const priced = race ? null : this.ghost ?? (this.live && !this.hint ? this.selected : null)
+      if (priced && !this.finger) { const [x, y] = this.top(priced); this.text(g, this.labels.price(land.cost(priced), land.height(priced)), x, y - 19, this.tall ? 12 : 14, 600, c.ink, 'center') }
     }
     if (race) this.pulses(g, race, a, z)
   }
@@ -415,7 +453,7 @@ export class MapView {
       left -= l.metres
     }
     const dot = ([x, y]: Point, r: number, fill: string, edge: string) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = fill; g.fill(); g.strokeStyle = edge; g.lineWidth = 2.5; g.stroke() }
-    this.stroke(g, [a, straight(race.fibre)], c.soft, 4)
+    if (!this.program) this.stroke(g, [a, straight(race.fibre)], c.soft, 4) // it would hide the program's route
     dot(straight(race.fibre), 7, c.soft, c.paper)
     dot(straight(race.light), 6, c.paper, c.ink)
     dot(mine, 9, c.accent, c.paper)
@@ -460,6 +498,7 @@ export class MapView {
         this.cross(g, hit, 4)
       }
     }
+    this.text(g, this.labels.side, this.tall ? this.view.px : Math.max(12, this.view.ox), this.tall ? 11 : this.view.px - HIGHEST * this.view.ps + 8, 11, 500, c.soft)
     const points = [...route.all.filter((t) => !(tried && this.held?.from && same(t, this.held.from))), ...(tried && this.ghost ? [this.ghost] : [])]
     for (const t of points) { const [x, y] = this.inCut(t.col, land.height(t) + MAST); g.beginPath(); g.arc(x, y, 3.5, 0, 7); g.fillStyle = c.accent; g.fill() }
   }
@@ -507,6 +546,8 @@ export class MapView {
     g.fillStyle = this.c.paper
     g.fillRect(0, 0, this.w, this.h)
     g.drawImage(this.ground, 0, 0, this.w, this.h)
+    if (this.held?.from && this.held.moved && this.finger && this.pans) this.edge()
+    this.names(g)
     this.glow(g)
     this.scene(g, true)
     if (!this.tall) { g.fillStyle = this.c.paper; g.fillRect(0, this.view.px - HIGHEST * this.view.ps, this.w, this.h) }

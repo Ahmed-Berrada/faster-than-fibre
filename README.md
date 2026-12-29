@@ -57,8 +57,8 @@ Ryzen 7 7735HS, Ubuntu 24.04 under WSL2, g++ 13.3 `-O3`. Run it with `cmake --pr
 
 ## Limits
 
-- No rain, no rent, no licence, no building, no tree. The time spent inside each tower is not counted.
-- Each cell keeps the highest point of the ground it covers, 180 m wide in the Alps and 360 m on the long route: the game is a little stricter than the terrain.
+- No rain, no rent, no licence. The time spent inside each tower is not counted.
+- Each cell keeps the highest point of the ground it covers, 180 m wide in the Alps and 360 m on the long route. The source is a satellite surface model with one height every 90 m: it includes trees and buildings, and flattens sharp peaks (the Finsteraarhorn is 200 m too low).
 - A real network is planned with finer terrain and a visit to each site.
 
 ## Run it

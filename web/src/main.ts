@@ -30,6 +30,8 @@ let t: Text = TEXTS[lang]
 const still = matchMedia('(prefers-reduced-motion: reduce)')
 const us = (v: number) => micro(lang, v)
 const n = (v: number, digits = 0) => number(lang, v, digits)
+// The gap between two times as they are written, so that the reader finds the same.
+const gap = (a: number, b: number) => us(Math.round(a * 10) / 10 - Math.round(b * 10) / 10)
 
 interface Game { name: LevelName; land: Land; route: Route; map: MapView; beaten: boolean; friend: { time: number; dear: boolean } | null }
 
@@ -38,9 +40,10 @@ async function boot(): Promise<void> {
   let game: Game | null = null
   let hero: MapView | null = null
   let proof: Proof | null = null
-  let last: { time: number; offer: Offer; sites: number; first: boolean } | null = null
+  let last: { time: number; offer: Offer; sites: number; first: boolean; fair: boolean } | null = null
   let said: [number, number, number, number] | null = null
   let refused = false
+  let opening = 0
   let frame = 0
   let heroFrame = 0
 
@@ -48,7 +51,7 @@ async function boot(): Promise<void> {
   const labels = (name: LevelName) => ({
     start: city(lang, ENDS[name][0]), end: city(lang, ENDS[name][1]),
     places: places[name].places.map((p) => [city(lang, p[0] as string), p[1] as number, p[2] as number] as const),
-    price: (credits: number, metres: number) => t.price(n(credits), n(metres)),
+    price: (credits: number, metres: number) => t.price(n(credits), n(metres)), away: (metres: number) => t.away(n(metres / 1000)), side: t.side,
   })
   function translate(): void {
     t = TEXTS[lang]
@@ -144,22 +147,35 @@ async function boot(): Promise<void> {
     map.onPlant = (c) => { map.hint = null; refused = !route.plant(c); if (!refused) map.selected = c; after() }
     map.onMove = (a, b) => { map.hint = null; if (route.move(a, b)) map.selected = b; after() }
     map.onSelect = () => refresh()
-    canvas.addEventListener('pointerup', () => refresh())
+    map.onRefuse = () => { refused = true; refresh() }
+    if (!made.friend) route.load(saved(name, land, route))
     canvas.addEventListener('keydown', keys)
     games.set(name, made)
     return made
   }
   function after(): void { game?.map.follow(); game?.map.ask(); save(); refresh() }
+  /** The towers of the last visit, if they still make sense. */
+  function saved(name: LevelName, land: Land, route: Route): Cell[] {
+    try {
+      const old: unknown = JSON.parse(store.get(`route.${name}`) ?? '[]')
+      if (Array.isArray(old) && old.length < 60 && old.every((c) => Number.isInteger(c?.col) && Number.isInteger(c?.row) && land.has(c) && route.allowed(c))) return old.map(({ col, row }: Cell) => ({ col, row }))
+    } catch { /* damaged */ }
+    return []
+  }
   const save = () => { if (game) store.set(`route.${game.name}`, JSON.stringify(game.route.all)) }
 
   async function openLevel(name: LevelName): Promise<void> {
+    const turn = ++opening
+    game?.map.play(false)
+    game = null // nothing can be played or sent until the new ground is there
+    last = null
     show('game', 'build')
+    for (const id of ['hint', 'undo', 'remove', 'clear', 'send']) $<HTMLButtonElement>(id).disabled = true
     $('coach').textContent = t.loading
     $('coach').classList.remove('bad')
     const land = await landOf(name)
-    if (document.body.dataset.screen !== 'game') return
+    if (document.body.dataset.screen !== 'game' || turn !== opening) return
     game = gameOf(name, land)
-    last = null
     const canvas = game.map.element
     document.querySelector('#map')?.replaceWith(canvas)
     game.map.still = still.matches
@@ -207,8 +223,19 @@ async function boot(): Promise<void> {
   $('hint').addEventListener('click', () => {
     if (!game) return
     const { map, land, route } = game
+    const cut = route.legs.findIndex((l) => !l.clear)
+    if (cut >= 0 && cut < route.legs.length - 1) { // a tower further on hangs in the air: that one first
+      map.hint = null
+      map.selected = route.all[cut] ?? null
+      refresh()
+      $('coach').textContent = t.coachLoose
+      $('coach').classList.add('bad')
+      map.ask()
+      return
+    }
     const next = land.hint(route.tip, route.leftAtTip)
     map.hint = next === 'end' ? null : next
+    if (!next) map.selected = route.all.find((c) => c.col === route.tip.col && c.row === route.tip.row) ?? null
     map.ask()
     $('coach').textContent = next ? t.coachHint : t.coachStuck
     $('coach').classList.toggle('bad', !next)
@@ -216,7 +243,7 @@ async function boot(): Promise<void> {
   })
   $('undo').addEventListener('click', () => { if (game) { game.map.hint = null; game.route.undo(); game.map.selected = null; after() } })
   $('remove').addEventListener('click', remove)
-  $('clear').addEventListener('click', () => { if (game) { game.route.clear(); game.map.selected = null; after() } })
+  $('clear').addEventListener('click', () => { if (game) { game.route.clear(); game.map.hint = null; game.map.selected = null; after() } })
   $('send').addEventListener('click', () => send())
 
   function keys(e: KeyboardEvent): void {
@@ -253,14 +280,14 @@ async function boot(): Promise<void> {
     let began = 0
     const step = (now: number) => {
       if (game !== g || document.body.dataset.screen !== 'game') return
-      began ||= now + (still.matches || g.name === 'alps' ? 250 : 1000)
+      began ||= now + (still.matches || !map.pans ? 250 : 1000)
       const at = still.matches ? until : Math.max(0, ((now - began) / RACE) * land.fibre)
       map.race = { mine: Math.min(1, at / time), light: Math.min(1, at / land.light), fibre: Math.min(1, at / land.fibre) }
       map.ask()
       $('clock').textContent = us(Math.min(at, until))
       if (at < until) { frame = requestAnimationFrame(step); return }
       const found = land.best()
-      last = { time, offer: found.offers.at(-1) as Offer, sites: found.sites, first }
+      last = { time, offer: found.offers.at(-1) as Offer, sites: found.sites, first, fair: route.credits <= land.budget }
       if (time < land.fibre) { g.beaten = true; store.set(`beaten.${g.name}`, '1') }
       $('clock').hidden = true
       $('share-out').textContent = ''
@@ -272,20 +299,22 @@ async function boot(): Promise<void> {
     frame = requestAnimationFrame(step)
   }
 
+  /** On equal terms only: a friend may have had more credits than the program. */
+  const beatsProgram = () => last !== null && !last.first && last.fair && last.time < micros(last.offer.metres)
   function result(): void {
     const g = game
     if (!g || !last) return
     const { land } = g
-    const { time, offer, sites, first } = last
+    const { time, offer, sites, first, fair } = last
     const theirs = micros(offer.metres)
     const lost = time >= land.fibre
-    const won = !first && time < theirs
-    $('verdict').textContent = lost ? t.lose : won ? t.winProgram : t.winFibre
-    $('ahead').textContent = lost ? t.behindFibre(us(time - land.fibre)) : won ? t.programBehind(us(theirs), n(sites), us(theirs - time)) : t.ahead(us(land.fibre - time))
-    const friend = g.friend ? (time < g.friend.time ? t.friendBehind(us(g.friend.time - time)) : t.friendAhead(us(time - g.friend.time))) : ''
-    $('versus').textContent = [won || lost ? '' : first ? t.dare(us(theirs), n(land.budget)) : t.programAhead(us(theirs), n(sites), us(time - theirs)), friend].filter(Boolean).join(' ')
+    const won = beatsProgram()
+    const pal = g.friend
+    $('verdict').textContent = lost ? t.lose : pal ? (time < pal.time ? t.winFriend : t.loseFriend) : won ? t.winProgram : first ? t.winFibre : t.behind
+    $('ahead').textContent = lost ? t.behindFibre(gap(time, land.fibre)) : pal ? (time < pal.time ? t.friendBehind(gap(pal.time, time)) : t.friendAhead(gap(time, pal.time))) : won ? t.programBehind(us(theirs), n(sites), gap(theirs, time)) : first ? t.ahead(gap(land.fibre, time)) : t.programAhead(us(theirs), n(sites), gap(time, theirs))
+    $('versus').textContent = lost ? '' : pal ? (fair ? (time < theirs ? t.programBehind(us(theirs), n(sites), gap(theirs, time)) : t.programAhead(us(theirs), n(sites), gap(time, theirs))) : '') : first ? t.dare(us(theirs), n(land.budget)) : ''
     const rows: [string, number, boolean][] = [[t.you, time, true], [t.fibre, land.fibre, false]]
-    if (!first) rows.push([t.robot, theirs, false])
+    if (!first && fair) rows.push([t.robot, theirs, false])
     if (g.friend) rows.push([t.friendName, g.friend.time, false])
     rows.sort((a, b) => a[1] - b[1])
     const most = Math.max(...rows.map((r) => r[1])) - land.light
@@ -301,16 +330,16 @@ async function boot(): Promise<void> {
     }))
     const next = g.name === 'alps' ? t.nextLevel : t.firstLevel
     $('improve').textContent = won && g.name === 'alps' ? t.nextLevel : first && !lost ? t.face : t.improve
-    $('show').hidden = first
+    $('show').hidden = first || !fair
     $('show').textContent = g.map.program ? t.hide : t.show
     $('level').textContent = won && g.name === 'alps' ? t.improve : next
   }
-  const other = () => void openLevel(game?.name === 'alps' ? 'full' : 'alps').catch(broken)
+  const other = () => { const to = game?.name === 'alps' ? '#full' : '#alps'; if (location.hash === to) open(); else location.hash = to }
   const again = () => { if (game) void openLevel(game.name).catch(broken) }
-  const swap = () => last !== null && !last.first && game?.name === 'alps' && last.time < micros(last.offer.metres)
+  const swap = () => beatsProgram() && game?.name === 'alps'
   $('improve').addEventListener('click', () => (swap() ? other() : again()))
   $('level').addEventListener('click', () => (swap() ? again() : other()))
-  $('show').addEventListener('click', () => { if (game && last) { game.map.program = game.map.program ? null : last.offer; game.map.ask(); result() } })
+  $('show').addEventListener('click', () => { if (game && last) { game.map.program = game.map.program ? null : last.offer; game.map.ask(); result(); scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }) } })
   $('share').addEventListener('click', () => void (async () => {
     if (!game || !last) return
     const url = challengeUrl(location.href, game.name, game.route.all)
@@ -339,7 +368,10 @@ async function boot(): Promise<void> {
   function open(): void {
     const at = location.hash
     if (at === '#made') show('made')
-    else if (at === '#play' || at === '#full') { if (document.body.dataset.screen !== 'game' || !game) void openLevel(at === '#full' ? 'full' : (invited?.level ?? 'alps')).catch(broken) }
+    else if (at === '#play' || at === '#alps' || at === '#full') {
+      const name = at === '#full' ? 'full' : at === '#alps' ? 'alps' : (invited?.level ?? 'alps')
+      if (document.body.dataset.screen !== 'game' || game?.name !== name) void openLevel(name).catch(broken)
+    }
     else show('home')
   }
   addEventListener('hashchange', open)
@@ -378,6 +410,7 @@ async function boot(): Promise<void> {
   way.load((land.best().offers.at(-1) as Offer).towers)
   hero = new MapView($<HTMLCanvasElement>('hero'), land, way)
   hero.labels = labels('alps')
+  hero.far(true, true)
   proof = new Proof($<HTMLCanvasElement>('cells'), land, tell)
   if (challenge) {
     const time = measured(challenge.level === 'alps' ? land : await landOf(challenge.level), challenge.towers)

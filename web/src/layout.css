@@ -39,7 +39,7 @@ body[data-screen='game'] { overflow: hidden; overscroll-behavior: none; }
 }
 @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes hollow { from { color: var(--ink); } to { color: var(--paper); } }
-#made h1 { color: var(--paper); -webkit-text-stroke: 2.4px var(--ink); paint-order: stroke fill; }
+#made h1 { color: var(--paper); -webkit-text-stroke: 2.4px var(--ink); paint-order: stroke fill; letter-spacing: 0; }
 
 
 /* Home: one screen, no scrolling on a usual one. */
@@ -136,7 +136,7 @@ body[data-phase='race'] #coach { visibility: hidden; }
   .pad { padding: 8px 14px 12px; gap: 2px 14px; flex-wrap: wrap; } .pad .main { width: 100%; }
   .pad .quiet { font-size: 0.92rem; }
   #result { grid-template-columns: minmax(0, 1fr); padding: 14px 16px 12px; gap: 14px; }
-  body[data-phase='result'] #game { height: auto; min-height: 100dvh; grid-template-rows: 42dvh auto; }
+  body[data-phase='result'] #game { height: auto; min-height: 100dvh; grid-template-rows: max(100vw, 52dvh) auto; }
   body[data-phase='result'] { overflow: auto; }
   .verdict .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .verdict .actions .main { grid-column: 1 / -1; }
 }
@@ -157,4 +157,5 @@ body[data-phase='race'] #coach { visibility: hidden; }
   body[data-phase='result'] #game { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: 60dvh auto; }
   body[data-phase='result'] .stage { grid-area: 1 / 1; border: 0; } #result { grid-area: 2 / 1; }
 }
+@media (max-width: 380px) { .figures .label { font-size: 0.7rem; } #quit { font-size: 0.84rem; } }
 @media (max-width: 360px) { .tools { gap: 0; } .brand { gap: 8px; font-size: 0.84rem; } .mark { width: 28px; height: 28px; } }

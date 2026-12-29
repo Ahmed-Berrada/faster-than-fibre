@@ -64,6 +64,7 @@ for (const { name, width, height, touch } of SIZES) {
     await page.click('#send')
     await phase(page, 'result')
     await expect(page.locator('#bars')).toContainText('Le programme')
+    await expect(page.locator('#verdict')).toHaveText('Le programme reste devant.') // hints alone do not beat it
     await page.click('#show')
     await expect(page.locator('#show')).toHaveText('Cacher sa route')
     expect(errors).toEqual([])
@@ -87,6 +88,63 @@ test('a finger or a mouse plants, moves, and the page says why a link is cut', a
   await expect(page.locator('#coach')).toContainText('trop loin')
   await page.click('#clear')
   await expect(page.locator('#left')).toHaveText('240')
+  // Outside the ground: a word, and nothing planted.
+  await page.mouse.click(box.x + 6, box.y + 6)
+  await expect(page.locator('#coach')).toContainText('Pas ici')
+})
+
+test('a pinch plants nothing, and a tower in the air is dealt with before a hint', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'fr-FR' })
+  const page = await context.newPage()
+  await open(page, '#play')
+  await expect(page.locator('#left')).toHaveText('240')
+  const box = await page.locator('#map').boundingBox()
+  if (!box) throw new Error('no map')
+  const touch = await context.newCDPSession(page)
+  const [x, y] = [box.x + box.width * 0.3, box.y + box.height * 0.15]
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 0 }] })
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 0 }, { x: x + 60, y: y + 40, id: 1 }] })
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect(page.locator('#left')).toHaveText('240')
+  await page.touchscreen.tap(x, box.y + box.height * 0.7) // far beyond the first hop
+  await expect(page.locator('#coach')).toHaveClass(/bad/)
+  await page.click('#hint')
+  await expect(page.locator('#coach')).toContainText('n’est pas reliée')
+  await page.click('#remove')
+  await expect(page.locator('#left')).toHaveText('240')
+  await context.close()
+})
+
+test('nothing can be sent while the second level loads, and Back finds it again', async ({ page }) => {
+  await open(page, '#play')
+  await follow(page)
+  await page.click('#send')
+  await phase(page, 'result')
+  await page.route('**/full.bin', async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue() })
+  await page.click('#level')
+  await phase(page, 'build')
+  await expect(page.locator('#send')).toBeDisabled()
+  await expect(page.locator('#target')).toContainText('4 853')
+  await expect(page.locator('#left')).toHaveText('340')
+  await page.goto('./#made')
+  await screen(page, 'made')
+  await page.goBack()
+  await expect(page.locator('#target')).toContainText('4 853')
+})
+
+test('the route survives a reload', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'fr-FR' })
+  const page = await context.newPage()
+  await open(page, '#play')
+  await follow(page)
+  const time = page.locator('#time')
+  const before = await time.textContent()
+  const at = await page.evaluate(() => (JSON.parse(localStorage.getItem('fibre.route.alps') ?? '[]') as unknown[]).length)
+  expect(at).toBeGreaterThan(3)
+  await page.reload()
+  await page.waitForSelector('body[data-ready]')
+  await expect(time).toHaveText(before ?? '?')
+  await context.close()
 })
 
 test('the browser finds the 1,000 routes of the PC, bit for bit', async ({ page }) => {
