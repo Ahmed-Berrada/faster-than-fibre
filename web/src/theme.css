@@ -1,0 +1,27 @@
+/* The whole skin lives here: colours, fonts, corners. The identity is the one of
+   ahmedberrada.com: white, black, greys, Figtree. Blue is this game's own colour,
+   red its alert. The system chooses light or dark, then the reader. */
+:root {
+  color-scheme: light;
+  --paper: #ffffff;
+  --lane: #f5f5f5;
+  --ink: #0a0a0a;
+  --soft: #555555;
+  --rule: #d8d8d8;
+  --ridge: #9a9a9a;
+  --accent: #006e86;
+  --bad: #c8352a;
+  --font: 'Figtree Variable', 'Helvetica Neue', Arial, sans-serif;
+  --corner: 2px;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --paper: #0a0a0a;
+  --lane: #1a1a1a;
+  --ink: #ffffff;
+  --soft: #b4b4b4;
+  --rule: #313131;
+  --ridge: #7a7a7a;
+  --accent: #60adc3;
+  --bad: #ff6f61;
+}

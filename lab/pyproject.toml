@@ -1,0 +1,18 @@
+[project]
+name = "fibre-lab"
+version = "1.0.0"
+description = "Prepares the terrain of Faster than Fibre and checks its engine from the outside"
+requires-python = ">=3.12"
+dependencies = ["numpy>=2"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.9"]
+source = ["rasterio>=1.4"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 125
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
