@@ -75,6 +75,8 @@ export class MapView {
   far(on: boolean, now = false): void { this.wholeGoal = on ? 1 : 0; if (now || this.still) this.whole = this.wholeGoal; this.follow(now); this.ask() }
   /** How many places the end of the chain can see. */
   get choices(): number { this.light(); return this.lit.length }
+  /** One of them sees the end too: one tower more and the cities are joined. */
+  get closes(): boolean { this.light(); return this.lit.some((l) => l.end) }
   follow(now = false): void {
     const at = this.selected ?? this.route.tip
     this.camGoal = this.capped((same(at, this.land.end) ? this.land.end.col : at.col) - (this.long / this.close().s) * 0.3)
@@ -435,7 +437,7 @@ export class MapView {
       if (last < this.long) this.text(g, this.labels.end, z[0], z[1] - 17, 15, 700, c.ink, this.tall ? 'center' : 'right')
       else { // not on the screen yet: which way, and how far
         const far = this.labels.away(Math.hypot(land.end.col - route.tip.col, land.end.row - route.tip.row) * land.cell)
-        this.text(g, `${this.labels.end} ${this.tall ? '↓' : '→'} ${far}`, z[0], this.tall ? this.h - 13 : z[1] - 17, 15, 700, c.ink, this.tall ? 'center' : 'right')
+        this.text(g, `${this.labels.end} ${this.tall ? '↓' : '→'}${route.joined ? '' : ` ${far}`}`, z[0], this.tall ? this.h - 13 : z[1] - 17, 15, 700, c.ink, this.tall ? 'center' : 'right')
       }
       const priced = race ? null : this.ghost ?? (this.live && !this.hint ? this.selected : null)
       if (priced && !this.finger) { const [x, y] = this.top(priced); this.text(g, this.labels.price(land.cost(priced), land.height(priced)), x, y - 19, this.tall ? 12 : 14, 600, c.ink, 'center') }

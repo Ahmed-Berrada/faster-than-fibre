@@ -208,7 +208,7 @@ async function boot(): Promise<void> {
     $('target-name').textContent = t.target(aim.name)
     $('target').textContent = us(aim.time)
     const [start, end] = ENDS[g.name]
-    const closing = Math.hypot(land.end.col - route.tip.col, land.end.row - route.tip.row) * land.cell < land.longest * 1.7
+    const closing = map.closes
     const told = refused ? { text: t.coachRefused, bad: true } : advice(t, lang, route, { start: from(lang, start), end: city(lang, end) }, land.longest, (g.beaten || g.friend) && route.time >= aim.time ? us(aim.time) : null, closing, map.choices)
     refused = false
     if ($('coach').textContent !== told.text) $('coach').textContent = told.text
