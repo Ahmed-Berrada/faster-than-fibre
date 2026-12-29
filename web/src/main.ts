@@ -3,6 +3,8 @@ import './theme.css'
 import './layout.css'
 import { palette, repaint } from './canvas'
 import { advice } from './coach'
+import { Flight } from './flight'
+import { Lanes } from './lanes'
 import { Land, micros, type Cell, type LevelName, type Offer } from './engine'
 import { LANGS, TEXTS, city, from, micro, number, pickLang, type Lang, type Text } from './i18n'
 import { challengeUrl, readRoute } from './link'
@@ -23,7 +25,8 @@ const store = {
 // The portfolio, in the language of the page.
 const SITE = { fr: 'https://www.ahmedberrada.com/fr', en: 'https://www.ahmedberrada.com/' }
 const ENDS: Record<LevelName, readonly [string, string]> = { alps: ['Jura', 'Bergamo'], full: ['London', 'Bergamo'] }
-const RACE = 5200 // milliseconds for the fibre to arrive
+const RACE = { alps: 8000, full: 11_000 } // milliseconds for the fibre to arrive
+const TOUR = 15_000 // the same, on the home page
 
 let lang: Lang = pickLang(store.get('lang'), navigator.languages)
 let t: Text = TEXTS[lang]
@@ -38,7 +41,9 @@ interface Game { name: LevelName; land: Land; route: Route; map: MapView; beaten
 async function boot(): Promise<void> {
   document.body.dataset.phase = 'build'
   let game: Game | null = null
-  let hero: MapView | null = null
+  let hero: { flight: Flight; route: Route } | null = null
+  const [lanes, tour] = [new Lanes($('lanes')), new Lanes($('hero-lanes'))]
+  const flights = new Map<LevelName, Flight>()
   let proof: Proof | null = null
   let last: { time: number; offer: Offer; sites: number; first: boolean; fair: boolean } | null = null
   let said: [number, number, number, number] | null = null
@@ -75,7 +80,11 @@ async function boot(): Promise<void> {
     $('hero').setAttribute('aria-label', t.heroAlt)
     $('map').setAttribute('aria-label', t.mapAlt)
     $('cells').setAttribute('aria-label', t.cellsAlt)
-    if (hero) hero.labels = labels('alps')
+    const three = { mine: t.mine, light: t.light, fibre: t.fibre }
+    lanes.names({ ...three, mine: t.you })
+    tour.names(three)
+    if (hero) hero.flight.labels = labels('alps')
+    for (const [name, f] of flights) f.labels = labels(name)
     if (game) { game.map.labels = labels(game.name); game.map.ask() }
     if (said) tell(...said)
     invite()
@@ -272,18 +281,24 @@ async function boot(): Promise<void> {
     const { map, land, route } = g
     document.body.dataset.phase = 'race'
     map.play(false)
-    map.far(true)
+    map.far(true, true)
     const time = route.time
     const first = !g.beaten && !g.friend
     const until = Math.max(land.fibre, time)
+    const flight = flights.get(g.name) ?? new Flight($<HTMLCanvasElement>('ride'), land)
+    flights.set(g.name, flight)
+    flight.labels = labels(g.name)
+    flight.follow(route)
     $('clock').hidden = false
     let began = 0
     const step = (now: number) => {
       if (game !== g || document.body.dataset.screen !== 'game') return
-      began ||= now + (still.matches || !map.pans ? 250 : 1000)
-      const at = still.matches ? until : Math.max(0, ((now - began) / RACE) * land.fibre)
+      began ||= now + 350
+      const at = still.matches ? until : Math.max(0, ((now - began) / RACE[g.name]) * land.fibre)
       map.race = { mine: Math.min(1, at / time), light: Math.min(1, at / land.light), fibre: Math.min(1, at / land.fibre) }
-      map.ask()
+      flight.at = map.race
+      flight.draw()
+      lanes.set(map.race, { mine: us(time), light: us(land.light), fibre: us(land.fibre) })
       $('clock').textContent = us(Math.min(at, until))
       if (at < until) { frame = requestAnimationFrame(step); return }
       const found = land.best()
@@ -384,20 +399,28 @@ async function boot(): Promise<void> {
   for (const id of ['play', 'made-play']) $(id).addEventListener('click', () => { if (location.hash === '#play') open(); else location.hash = '#play' })
   $('verify').addEventListener('click', () => proof?.run())
 
-  // The program's own route, raced again and again behind the title.
+  // The program's own route, flown again and again behind the title.
+  let ground: Land
   let heroBegan = 0
   function heroLoop(): void {
     if (!hero) return
-    const { land, route } = hero
+    const { flight, route } = hero
+    const { light, fibre } = ground
     const step = (now: number) => {
       heroBegan ||= now
-      const at = still.matches ? land.light * 0.8 : (((now - heroBegan) % (RACE + 1800)) / RACE) * land.fibre
-      ;(hero as MapView).race = { mine: Math.min(1, at / route.time), light: Math.min(1, at / land.light), fibre: Math.min(1, at / land.fibre) }
-      hero?.ask()
+      const at = still.matches ? route.time * 0.42 : (((now - heroBegan) % (TOUR + 1500)) / TOUR) * fibre
+      const race = { mine: Math.min(1, at / route.time), light: Math.min(1, at / light), fibre: Math.min(1, at / fibre) }
+      flight.at = race
+      flight.draw()
+      tour.set(race, { mine: us(route.time), light: us(light), fibre: us(fibre) })
       if (!still.matches) heroFrame = requestAnimationFrame(step)
     }
     heroFrame = requestAnimationFrame(step)
   }
+  // Standing still, it is only drawn again when something changes.
+  const redraw = () => { if (still.matches && document.body.dataset.screen === 'home') heroLoop() }
+  addEventListener('repaint', redraw)
+  addEventListener('resize', redraw)
 
   function broken(e: unknown): void {
     console.error(e)
@@ -405,12 +428,12 @@ async function boot(): Promise<void> {
     $('coach').classList.add('bad')
   }
 
-  const land = await landOf('alps')
+  const land = (ground = await landOf('alps'))
   const way = new Route(land)
   way.load((land.best().offers.at(-1) as Offer).towers)
-  hero = new MapView($<HTMLCanvasElement>('hero'), land, way)
-  hero.labels = labels('alps')
-  hero.far(true, true)
+  hero = { flight: new Flight($<HTMLCanvasElement>('hero'), land), route: way }
+  hero.flight.follow(way)
+  hero.flight.labels = labels('alps')
   proof = new Proof($<HTMLCanvasElement>('cells'), land, tell)
   if (challenge) {
     const time = measured(challenge.level === 'alps' ? land : await landOf(challenge.level), challenge.towers)

@@ -13,11 +13,11 @@ export function repaint(): void { if (shared) Object.assign(shared, read()) }
 
 export interface Sheet { g: CanvasRenderingContext2D; w: number; h: number; ratio: number }
 // Matches the bitmap to the element. Reading the size is cheap, setting it is not.
-export function sheet(canvas: HTMLCanvasElement): Sheet | null {
+export function sheet(canvas: HTMLCanvasElement, most = 2): Sheet | null {
   const g = canvas.getContext('2d')
   const [w, h] = [canvas.clientWidth, canvas.clientHeight]
   if (!g || w === 0 || h === 0) return null
-  const ratio = Math.min(2, window.devicePixelRatio || 1)
+  const ratio = Math.min(most, window.devicePixelRatio || 1)
   const [W, H] = [Math.round(w * ratio), Math.round(h * ratio)]
   if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H }
   g.setTransform(ratio, 0, 0, ratio, 0, 0)

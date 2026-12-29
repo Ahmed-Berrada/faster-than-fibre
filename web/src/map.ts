@@ -1,6 +1,7 @@
 import { clamp, palette, sheet, smooth } from './canvas'
 import { same, type Cell, type Land, type Offer } from './engine'
 import type { Leg, Route } from './route'
+import { water } from './water'
 
 const EARTH = (4 / 3) * 6_371_000
 const MAST = 50
@@ -282,7 +283,10 @@ export class MapView {
     if (to <= from) return
     const n = Math.floor((to - from) / step)
     const y = new Float32Array(n + 1)
-    const kind = new Uint8Array(n + 1) // 0 sea, 1 plain, 2 mountain
+    const kind = new Uint8Array(n + 1) // 0 water, 1 plain, 2 mountain
+    const shade = new Uint8Array(n + 1) // the slopes turned away from the light, which comes from the top left
+    const wet = water(land)
+    const slant = land.cell / 60
     g.lineWidth = 0.9
     g.lineJoin = 'round'
     for (let d = pitch / 2; d < deep; d += pitch) {
@@ -297,7 +301,9 @@ export class MapView {
         const k = ri * cols + ci
         const near = this.tall ? 1 : cols
         const h = ((heights[k] ?? 0) * 2 + (heights[k - near] ?? 0) + (heights[k + near] ?? 0)) / 4
-        kind[i] = h < 1 ? 0 : h < 1100 ? 1 : 2
+        kind[i] = wet[k] ? 0 : h < 1100 ? 1 : 2
+        const away = ((heights[k - 2] ?? h) - (heights[k + 2] ?? h) + (heights[k - 2 * cols] ?? h) - (heights[k + 2 * cols] ?? h)) / (land.cell * 4)
+        shade[i] = kind[i] !== 2 ? 0 : clamp(Math.floor((this.tall ? -away : away) * 5 * slant), 0, 4)
         y[i] = yy - h * lift
       }
       g.beginPath()
@@ -306,6 +312,21 @@ export class MapView {
       g.lineTo(zero + from + n * step, yy + pitch)
       g.fillStyle = c.paper
       g.fill()
+      for (let level = d + pitch < deep ? 1 : 5; level <= 5; level++) { // 5: water
+        g.beginPath()
+        for (let i = 0; i < n; i++) {
+          if (level === 5 ? kind[i] !== 0 : shade[i] !== level) continue
+          const first = i
+          while (i < n && (level === 5 ? kind[i] === 0 : shade[i] === level)) i++
+          g.moveTo(zero + from + first * step, yy + pitch)
+          for (let j = first; j <= i; j++) g.lineTo(zero + from + j * step, y[j] ?? 0)
+          g.lineTo(zero + from + i * step, yy + pitch)
+        }
+        g.globalAlpha = level === 5 ? 0.34 : level * 0.045
+        g.fillStyle = level === 5 ? c.accent : c.ink
+        g.fill()
+      }
+      g.globalAlpha = 1
       for (const [tone, colour] of [[1, c.ridge], [2, c.peak]] as const) {
         g.beginPath()
         for (let i = 1; i <= n; i++) {
@@ -365,7 +386,8 @@ export class MapView {
   private mast(g: CanvasRenderingContext2D, c: Cell, how: 'plain' | 'held' | 'ghost' | 'end'): void {
     const [x, y] = this.top(c)
     const p = this.c
-    this.stroke(g, [[x, y], [x, y + 7]], how === 'end' ? p.ink : p.accent, 2)
+    const colour = how === 'end' ? p.ink : p.accent
+    for (const [tint, width] of [[p.paper, 5], [colour, 1.8]] as const) { this.stroke(g, [[x - 5, y + 13], [x, y], [x + 5, y + 13]], tint, width); this.stroke(g, [[x - 3.4, y + 9], [x + 3.4, y + 9]], tint, width) }
     g.beginPath()
     g.arc(x, y, how === 'held' ? 7.5 : how === 'end' ? 6 : 5.5, 0, 7)
     g.fillStyle = how === 'end' ? p.ink : how === 'held' ? p.accent : p.paper

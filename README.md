@@ -6,7 +6,9 @@
 
 Between stock exchanges, a message sent by radio arrives before the fibre: in glass, light goes a third slower than in air. But every tower must see the next one, and the Alps are in the way. Plant your towers, stay within budget, and beat the fibre. Then beat the program.
 
-Behind it, a C++20 engine reads the real terrain and follows each radio beam in your browser. No server, no map library.
+Behind it, a C++20 engine reads the real terrain and follows each radio beam in your browser. No server, no map library, no 3D library.
+
+![The flight behind the signal: the Alps in engraved lines, the next towers ahead, and three lanes to compare radio, light and fibre](web/public/share.png)
 
 ![A linked route across the Alps, on the map and in profile](docs/game.png)
 
