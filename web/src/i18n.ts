@@ -7,7 +7,7 @@ const fr = {
   back: 'ahmedberrada.com', language: 'English', darkMode: 'Mode sombre', home: 'Accueil',
   // Home
   headline: 'Bats la fibre.\nPasse par les Alpes.',
-  intro: 'Entre deux Bourses, le premier message arrivé prend l’affaire. La radio va plus vite que la fibre, mais chaque tour doit voir la suivante.',
+  intro: 'Quand un prix bouge à Londres, le premier informé à Bergame prend l’affaire. Une vraie liaison radio relie donc les deux villes, plus vite que la fibre. Plante la tienne : chaque tour doit voir la suivante.',
   play: 'Planter mes tours', made: 'Comment c’est fait',
   heroAlt: 'Survol des Alpes en lignes gravées, juste derrière un signal radio qui va de tour en tour.',
   mine: 'Radio', fibre: 'Fibre', light: 'Lumière',
@@ -80,7 +80,7 @@ const en: Text = {
   description: 'A game on the real Alps: plant radio towers and beat the fibre between two trading places.',
   back: 'ahmedberrada.com', language: 'Français', darkMode: 'Dark mode', home: 'Home',
   headline: 'Beat the fibre.\nCross the Alps.',
-  intro: 'Between two stock exchanges, the first message to arrive takes the deal. Radio is faster than fibre, but every tower must see the next one.',
+  intro: 'When a price moves in London, the first to know in Bergamo takes the deal. So a real radio link joins the two cities, faster than fibre. Plant your own: every tower must see the next one.',
   play: 'Plant my towers', made: 'How it is made',
   heroAlt: 'A flight over the Alps in engraved lines, just behind a radio signal going from tower to tower.',
   mine: 'Radio', fibre: 'Fibre', light: 'Light',
