@@ -75,6 +75,8 @@ scripts/build-wasm.sh && cd web && npm ci && npm run dev
 
 The first needs CMake, Ninja and g++ 13; the second Emscripten 5.0.7 (`EMSDK` set) and Node 22. The terrain files are in the repository; `lab/terrain.py` makes them again.
 
+All the checks, and the rules to follow before changing the code, are in [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Credits
 
 Designed by [Ahmed Berrada](https://github.com/Ahmed-Berrada). Terrain: produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Font: Figtree, SIL OFL.
